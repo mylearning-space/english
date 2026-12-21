@@ -1092,7 +1092,6 @@ function pickDrive10(id,recent=false){
     try{
      const p=google.picker;
      const browse=new p.DocsView(p.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false).setMode(p.DocsViewMode.LIST).setParent('root');
-     const all=new p.DocsView(p.ViewId.DOCS).setIncludeFolders(false).setMode(p.DocsViewMode.LIST);
      const builder=new p.PickerBuilder().setAppId(PICKER12.appId).setDeveloperKey(PICKER12.developerKey)
        .setOAuthToken(response.access_token).setOrigin(PICKER12.origin).enableFeature(p.Feature.MULTISELECT_ENABLED).setMaxItems(20)
        .setSize(Math.max(566,Math.min(1051,window.innerWidth-32)),Math.max(350,Math.min(650,window.innerHeight-32)));
@@ -1102,7 +1101,7 @@ function pickDrive10(id,recent=false){
       if(!ids.length)throw Error('No recent files found in this Google account.');
       const recentView=new p.DocsView(p.ViewId.DOCS).setMode(p.DocsViewMode.LIST).setFileIds(ids.join(','));
       builder.addView(recentView).setTitle('Recent files · Select from Google Drive');
-     }else builder.addView(browse).addView(all).setTitle('Select from Google Drive');
+     }else builder.addView(browse).setTitle('Select from Google Drive');
      if(!valid()){finishPicker12(job);return}
      builder.setCallback(data=>{
       if(activePicker12!==job)return;
