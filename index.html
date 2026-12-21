@@ -1205,21 +1205,22 @@ formAction=async function(form){
 };
 
 // Calendar uses its own owner-only Edge Function. No Google credentials in client.
-let calendarJob16=null, calendarLast16=0, calendarMessage16='Not synced yet', calendarUnmatched16=[];
+let calendarJob16=null, calendarLast16=0, calendarMessage16='Not synced yet', calendarUnmatched16=[], calendarEvents17=[];
 const calendarDay16=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(d));
 function calendarStatus16(){
- return '<div class="row spread calendar-status16"><small id="calendarStatus16">'+E(calendarMessage16)+'</small><div class="row">'+(calendarUnmatched16.length?B('Review '+calendarUnmatched16.length,'calendar-review16','link'):'')+B('Refresh','calendar-sync16','link')+'</div></div>';
+ return '<div class="row spread calendar-status16"><small id="calendarStatus16">'+E(calendarMessage16)+'</small><div class="row">'+(calendarUnmatched16.length?B('Review '+calendarUnmatched16.length,'calendar-review16','link'):'')+B('Manage matches','calendar-manage17','link')+B('Refresh','calendar-sync16','link')+'</div></div>';
 }
 async function reloadPlanner16(owner){
  const [pl,events]=await Promise.all([
   rows('planner_lessons',q=>q.eq('teacher_id',owner).gte('starts_at',new Date(Date.now()-172800000).toISOString()).lt('starts_at',new Date(Date.now()+172800000).toISOString()).order('starts_at')),
-  rows('calendar_events',q=>q.eq('teacher_id',owner).in('match_status',['unmatched','ambiguous']).neq('provider_status','cancelled').gte('starts_at',new Date(Date.now()-172800000).toISOString()).lt('starts_at',new Date(Date.now()+172800000).toISOString()).order('starts_at'))
+  rows('calendar_events',q=>q.eq('teacher_id',owner).neq('provider_status','cancelled').gte('starts_at',new Date(Date.now()-172800000).toISOString()).lt('starts_at',new Date(Date.now()+172800000).toISOString()).order('starts_at'))
  ]);
  const active=pl.filter(l=>calendarDay16(l.starts_at)===today()&&!['cancelled','skipped'].includes(l.lesson_status)&&classes.some(c=>c.id===l.class_id&&c.status==='active'));
  const ct=active.length?await rows('planner_homework_tasks',q=>q.in('planner_lesson_id',active.map(l=>l.id)).order('available_at')):[];
  if(!teacher()||profile.id!==owner)return;
  planner=active;checkTasks=ct.filter(t=>t.status!=='cancelled'&&classes.some(c=>c.id===t.class_id&&c.homework_enabled)&&(!t.member_id||members.some(m=>m.id===t.member_id&&m.homework_enabled&&['active','pending'].includes(m.status))));
- calendarUnmatched16=events.filter(e=>calendarDay16(e.starts_at)===today()&&e.extracted_name);
+ calendarEvents17=events.filter(e=>calendarDay16(e.starts_at)===today());
+ calendarUnmatched16=calendarEvents17.filter(e=>['unmatched','ambiguous'].includes(e.match_status)&&e.extracted_name);
 }
 function refreshCalendarUI16(){if(teacher()&&['dashboard','settings'].includes(page)&&!document.querySelector('dialog[open]')&&!busy)render()}
 async function syncCalendar16(force=false){
@@ -1252,12 +1253,33 @@ dashboard=function(){
 const beforeCalSettings16=settingsPage;
 settingsPage=function(){return beforeCalSettings16().replace('<div class="setting-row"><div><b>Google Calendar</b></div><small>Not connected</small></div>','<div class="setting-row"><div><b>Google Calendar</b><small>Read-only · all shared calendars</small>'+calendarStatus16()+'</div></div>')};
 const beforeCalReset16=reset;
-reset=function(){calendarJob16=null;calendarLast16=0;calendarMessage16='Not synced yet';calendarUnmatched16=[];return beforeCalReset16()};
+reset=function(){calendarJob16=null;calendarLast16=0;calendarMessage16='Not synced yet';calendarUnmatched16=[];calendarEvents17=[];return beforeCalReset16()};
 const beforeCalSession16=applySession;
 applySession=async function(s){await beforeCalSession16(s);if(teacher())void syncCalendar16().catch(()=>{})};
 const beforeCalAction16=action;
 action=async function(a){
  if(a==='calendar-sync16'&&teacher()){await syncCalendar16(true);if(['dashboard','settings'].includes(page))render();return}
+ if(a==='calendar-manage17'&&teacher()){
+  await reloadPlanner16(profile.id);
+  const items=calendarEvents17.slice(), options=[['','No change'],['disconnect','Disconnect this event'],['automatic','Use automatic matching'],...classes.filter(c=>c.status==='active').map(c=>[c.id,'Link this event to '+c.name])];
+  return editor('Manage calendar matches','<p class="muted">Changes here apply only to this calendar entry. They do not delete or edit anything in Google Calendar, or change matching for future recurring entries.</p>'+(items.map((e,i)=>{
+   const linked=classes.find(c=>c.id===e.class_id);
+   const state=e.match_status==='matched'?'Linked to '+(linked?.name||'class')+(e.match_method==='manual'?' · manual':''):e.match_status==='ignored'?(e.match_method==='manual'?'Disconnected':'Ignored name'):'Unmatched';
+   return '<div class="calendar-match16"><b>'+E(time(e.starts_at)+' · '+e.event_title)+'</b><small style="display:block;margin:4px 0 8px">'+E(state)+'</small>'+dropdown('calmanage17_'+i,'Match',options,'')+'</div>';
+  }).join('')||empty('No calendar events today.')),async()=>{
+   let changed=false;
+   for(let i=0;i<items.length;i++){
+    const v=val('calmanage17_'+i);if(!v)continue;
+    await rpc('yls_calendar_event_match_11',{target_event:items[i].id,decision:v==='disconnect'||v==='automatic'?v:'link',target_class:v==='disconnect'||v==='automatic'?null:v});changed=true;
+   }
+   if(changed){
+    await reloadPlanner16(profile.id);
+    if(['dashboard','settings'].includes(page))render();
+    await syncCalendar16(true);
+    if(['dashboard','settings'].includes(page))render();
+   }
+  },'Save changes');
+ }
  if(a==='calendar-review16'&&teacher()){
   const items=calendarUnmatched16.slice(),options=[['','Leave unmatched'],['ignore','Ignore this name'],...classes.filter(c=>c.status==='active').map(c=>[c.id,c.name])];
   return editor('Match calendar events','<p class="muted">Assign a class once. The same event name on this calendar will match automatically next time.</p>'+items.map((e,i)=>'<div class="calendar-match16"><b>'+E(time(e.starts_at)+' · '+e.event_title)+'</b>'+dropdown('calmatch16_'+i,'Class',options,'')+'</div>').join(''),async()=>{
