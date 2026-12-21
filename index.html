@@ -423,7 +423,7 @@ header strong,h1,h2,h3,.tile h2,.quick h2,.cols .history .panel h2{color:var(--h
 body .picker-dialog{position:fixed!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;margin:0!important;transform:translate(-50%,-50%)!important;max-width:calc(100vw - 24px)!important;max-height:calc(100dvh - 24px)!important;z-index:10001!important}
 body .picker-dialog-bg{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:10000!important}
 body .picker-dialog-content,body .picker-dialog iframe{max-width:100%!important;max-height:calc(100dvh - 24px)!important}
-</style></head><body><div id="auth" aria-live="polite"><div class="auth-card panel shadow"><h1>Your Learning Space <span class="star">✳</span></h1><p>Connecting…</p></div></div><div id="shell" hidden><header><div class="row"><button id="menu" class="menu" aria-label="Open navigation">☰</button><strong>Your Learning Space <span class="star" aria-hidden="true">✳</span></strong></div><div class="row"><span id="account"></span></div></header><aside id="nav"></aside><div id="notice" role="status" hidden></div><main id="main"></main></div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>'use strict';
+</style><style>.calendar-status16{margin:4px 0 10px;gap:6px;flex-wrap:wrap}.calendar-status16 small{font-size:12px;overflow-wrap:anywhere}.calendar-status16 .row{gap:3px}.calendar-match16{border-bottom:1px solid var(--line);padding:10px 0}.calendar-match16:last-child{border:0}.calendar-match16 select{width:100%;margin-bottom:5px}</style></head><body><div id="auth" aria-live="polite"><div class="auth-card panel shadow"><h1>Your Learning Space <span class="star">✳</span></h1><p>Connecting…</p></div></div><div id="shell" hidden><header><div class="row"><button id="menu" class="menu" aria-label="Open navigation">☰</button><strong>Your Learning Space <span class="star" aria-hidden="true">✳</span></strong></div><div class="row"><span id="account"></span></div></header><aside id="nav"></aside><div id="notice" role="status" hidden></div><main id="main"></main></div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>'use strict';
 const PROJECT_URL='https://rxmqqmqdgacadclxhbrl.supabase.co';
 const PUBLISHABLE_KEY='sb_publishable_q6SYZGvXcINA3ur5XhTYEQ_QnJus3Ug';
 const $=id=>document.getElementById(id);
@@ -1202,6 +1202,71 @@ formAction=async function(form){
   await rpc('yls_create_club_comment_09',{target_post:id,comment_body:body,files:managedIds11(files),links:originalLinks11(files)});await reloadPosts03();return;
  }
  return formBefore10(form);
+};
+
+// Calendar uses its own owner-only Edge Function. No Google credentials in client.
+let calendarJob16=null, calendarLast16=0, calendarMessage16='Not synced yet', calendarUnmatched16=[];
+const calendarDay16=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(d));
+function calendarStatus16(){
+ return '<div class="row spread calendar-status16"><small id="calendarStatus16">'+E(calendarMessage16)+'</small><div class="row">'+(calendarUnmatched16.length?B('Review '+calendarUnmatched16.length,'calendar-review16','link'):'')+B('Refresh','calendar-sync16','link')+'</div></div>';
+}
+async function reloadPlanner16(owner){
+ const [pl,events]=await Promise.all([
+  rows('planner_lessons',q=>q.eq('teacher_id',owner).gte('starts_at',new Date(Date.now()-172800000).toISOString()).lt('starts_at',new Date(Date.now()+172800000).toISOString()).order('starts_at')),
+  rows('calendar_events',q=>q.eq('teacher_id',owner).in('match_status',['unmatched','ambiguous']).neq('provider_status','cancelled').gte('starts_at',new Date(Date.now()-172800000).toISOString()).lt('starts_at',new Date(Date.now()+172800000).toISOString()).order('starts_at'))
+ ]);
+ const active=pl.filter(l=>calendarDay16(l.starts_at)===today()&&!['cancelled','skipped'].includes(l.lesson_status)&&classes.some(c=>c.id===l.class_id&&c.status==='active'));
+ const ct=active.length?await rows('planner_homework_tasks',q=>q.in('planner_lesson_id',active.map(l=>l.id)).order('available_at')):[];
+ if(!teacher()||profile.id!==owner)return;
+ planner=active;checkTasks=ct.filter(t=>t.status!=='cancelled'&&classes.some(c=>c.id===t.class_id&&c.homework_enabled)&&(!t.member_id||members.some(m=>m.id===t.member_id&&m.homework_enabled&&['active','pending'].includes(m.status))));
+ calendarUnmatched16=events.filter(e=>calendarDay16(e.starts_at)===today()&&e.extracted_name);
+}
+function refreshCalendarUI16(){if(teacher()&&['dashboard','settings'].includes(page)&&!document.querySelector('dialog[open]')&&!busy)render()}
+async function syncCalendar16(force=false){
+ if(!teacher())return;
+ if(calendarJob16)return calendarJob16;
+ const owner=profile.id;
+ if(!force&&Date.now()-calendarLast16<5*60000){await reloadPlanner16(owner);refreshCalendarUI16();return}
+ calendarMessage16='Syncing Calendar…';const msg=$('calendarStatus16');if(msg)msg.textContent=calendarMessage16;
+ const job=(async()=>{
+  try{
+   const {data:s,error}=await db.auth.getSession();if(error||!s.session?.access_token)throw Error('Sign in again.');
+   const r=await fetch(PROJECT_URL+'/functions/v1/yls-calendar',{method:'POST',headers:{apikey:PUBLISHABLE_KEY,Authorization:'Bearer '+s.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'sync'})});
+   const payload=await r.json().catch(()=>null);if(!r.ok||!payload?.ok)throw Error(payload?.message||'Calendar sync could not complete.');
+   if(!teacher()||profile.id!==owner)return;
+   await reloadPlanner16(owner);
+   if(!teacher()||profile.id!==owner)return;
+   calendarLast16=Date.now();calendarMessage16='Synced '+time(payload.data.syncedAt)+' · '+payload.data.calendars+' calendars';
+  }catch(e){if(teacher()&&profile.id===owner){calendarMessage16='Calendar sync failed: '+e.message; if(force)throw e;}}
+  finally{if(calendarJob16===job)calendarJob16=null;if(teacher()&&profile.id===owner){const el=$('calendarStatus16');if(el)el.textContent=calendarMessage16;refreshCalendarUI16()}}
+ })();
+ calendarJob16=job;return job;
+}
+const beforeCalDashboard16=dashboard;
+dashboard=function(){
+ // Also filter cached records on first draw before fresh sync completes.
+ planner=planner.filter(l=>!['cancelled','skipped'].includes(l.lesson_status)&&classes.some(c=>c.id===l.class_id&&c.status==='active'));
+ checkTasks=checkTasks.filter(t=>classes.some(c=>c.id===t.class_id&&c.homework_enabled)&&(!t.member_id||members.some(m=>m.id===t.member_id&&m.homework_enabled&&['active','pending'].includes(m.status))));
+ return beforeCalDashboard16().replace('<h2>Today’s lessons</h2>','<h2>Today’s lessons</h2>'+calendarStatus16());
+};
+const beforeCalSettings16=settingsPage;
+settingsPage=function(){return beforeCalSettings16().replace('<div class="setting-row"><div><b>Google Calendar</b></div><small>Not connected</small></div>','<div class="setting-row"><div><b>Google Calendar</b><small>Read-only · all shared calendars</small>'+calendarStatus16()+'</div></div>')};
+const beforeCalReset16=reset;
+reset=function(){calendarJob16=null;calendarLast16=0;calendarMessage16='Not synced yet';calendarUnmatched16=[];return beforeCalReset16()};
+const beforeCalSession16=applySession;
+applySession=async function(s){await beforeCalSession16(s);if(teacher())void syncCalendar16().catch(()=>{})};
+const beforeCalAction16=action;
+action=async function(a){
+ if(a==='calendar-sync16'&&teacher()){await syncCalendar16(true);if(['dashboard','settings'].includes(page))render();return}
+ if(a==='calendar-review16'&&teacher()){
+  const items=calendarUnmatched16.slice(),options=[['','Leave unmatched'],['ignore','Ignore this name'],...classes.filter(c=>c.status==='active').map(c=>[c.id,c.name])];
+  return editor('Match calendar events','<p class="muted">Assign a class once. The same event name on this calendar will match automatically next time.</p>'+items.map((e,i)=>'<div class="calendar-match16"><b>'+E(time(e.starts_at)+' · '+e.event_title)+'</b>'+dropdown('calmatch16_'+i,'Class',options,'')+'</div>').join(''),async()=>{
+   let changed=false;for(let i=0;i<items.length;i++){const v=val('calmatch16_'+i);if(!v)continue;await rpc('yls_calendar_resolve_10',{target_event:items[i].id,target_class:v==='ignore'?null:v,ignore_event:v==='ignore'});changed=true}
+   if(changed){await syncCalendar16(true);if(['dashboard','settings'].includes(page))render()}
+  },'Save matches');
+ }
+ await beforeCalAction16(a);
+ if(teacher()&&page==='dashboard'&&(a==='page:dashboard'||a==='back')){await reloadPlanner16(profile.id).catch(()=>{});render();void syncCalendar16().catch(()=>{})}
 };
 
 init();
