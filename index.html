@@ -423,7 +423,7 @@ header strong,h1,h2,h3,.tile h2,.quick h2,.cols .history .panel h2{color:var(--h
 body .picker-dialog{position:fixed!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;margin:0!important;transform:translate(-50%,-50%)!important;max-width:calc(100vw - 24px)!important;max-height:calc(100dvh - 24px)!important;z-index:10001!important}
 body .picker-dialog-bg{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:10000!important}
 body .picker-dialog-content,body .picker-dialog iframe{max-width:100%!important;max-height:calc(100dvh - 24px)!important}
-</style><style>.calendar-status16{margin:4px 0 10px;gap:6px;flex-wrap:wrap}.calendar-status16 small{font-size:12px;overflow-wrap:anywhere}.calendar-status16 .row{gap:3px}.calendar-match16{border-bottom:1px solid var(--line);padding:10px 0}.calendar-match16:last-child{border:0}.calendar-match16 select{width:100%;margin-bottom:5px}</style></head><body><div id="auth" aria-live="polite"><div class="auth-card panel shadow"><h1>Your Learning Space <span class="star">✳</span></h1><p>Connecting…</p></div></div><div id="shell" hidden><header><div class="row"><button id="menu" class="menu" aria-label="Open navigation">☰</button><strong>Your Learning Space <span class="star" aria-hidden="true">✳</span></strong></div><div class="row"><span id="account"></span></div></header><aside id="nav"></aside><div id="notice" role="status" hidden></div><main id="main"></main></div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>'use strict';
+</style><style>.calendar-status16{margin:4px 0 10px;gap:6px;flex-wrap:wrap}.calendar-status16 small{font-size:12px;overflow-wrap:anywhere}.calendar-status16 .row{gap:3px}.calendar-match16{border-bottom:1px solid var(--line);padding:10px 0}.calendar-match16:last-child{border:0}.calendar-match16 select{width:100%;margin-bottom:5px}</style><style>.file-expired18{color:#6f6b76;font-size:inherit;overflow-wrap:anywhere}.file-expired18:focus{outline:none}</style></head><body><div id="auth" aria-live="polite"><div class="auth-card panel shadow"><h1>Your Learning Space <span class="star">✳</span></h1><p>Connecting…</p></div></div><div id="shell" hidden><header><div class="row"><button id="menu" class="menu" aria-label="Open navigation">☰</button><strong>Your Learning Space <span class="star" aria-hidden="true">✳</span></strong></div><div class="row"><span id="account"></span></div></header><aside id="nav"></aside><div id="notice" role="status" hidden></div><main id="main"></main></div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>'use strict';
 const PROJECT_URL='https://rxmqqmqdgacadclxhbrl.supabase.co';
 const PUBLISHABLE_KEY='sb_publishable_q6SYZGvXcINA3ur5XhTYEQ_QnJus3Ug';
 const $=id=>document.getElementById(id);
@@ -540,7 +540,7 @@ async function action(a){const [k,id,extra]=a.split(':');if(k==='auth'){authMode
  else if(k==='cycle-mistake'){const n=details.mistakes.find(x=>x.id===id);await write('teacher_student_mistakes','update',{status:({mistake:'working_on',working_on:'done',done:'mistake'})[n.status]},'id',id)}
  else if(k==='archive-class'){if(confirm('Archive this class? Students can still access it.')){await rpc('archive_class_v74',{target_class:id});page='archive'}}
  else if(k==='restore')await rpc('restore_class_v74',{target_class:id})
- else if(k==='schedule-delete'){if(confirm('Schedule this class for deletion? Students will be warned by email and have at least seven days. Automatic deletion is not connected yet.'))await rpc('schedule_class_deletion_v74',{target_class:id})}
+ else if(k==='schedule-delete'){if(confirm('Schedule this class for deletion? Students will be warned by email and have at least seven days. Deletion can be cancelled during the waiting period. The worker will only act once enabled and the seven-day notice requirement is met.'))await rpc('schedule_class_deletion_v74',{target_class:id})}
  else if(k==='cancel-delete')await rpc('cancel_class_deletion_v74',{target_class:id})
  else if(k==='new-post'){modal('New post',area('postbody','Post'),async()=>{await rpc('create_club_post',{target_class:selected,post_body:val('postbody'),requested_type:'post'});await refreshView()});return}
  else if(k==='add-slot'){if(!teacher())return;const c=current();await write('class_members','insert',{class_id:c.id,display_name:'Pending student '+(classMembers().length+1),status:'pending',tracker_enabled:c.class_type!=='club',homework_enabled:c.homework_enabled,quizlet_enabled:c.quizlet_enabled,unit_feedback_enabled:c.unit_feedback_enabled})}
@@ -1290,6 +1290,94 @@ action=async function(a){
  await beforeCalAction16(a);
  if(teacher()&&page==='dashboard'&&(a==='page:dashboard'||a==='back')){await reloadPlanner16(profile.id).catch(()=>{});render();void syncCalendar16().catch(()=>{})}
 };
+
+
+// Maintenance display: no destructive controls; the server owns authorization.
+let maintenance18=null, maintenanceLoad18=null, fileStatesCache18=new Map(), fileStatesPending18=new Set();
+function maintenancePanel18(){
+ const m=maintenance18;
+ if(!m)return '<div id="maintenanceControls18"><small>Loading storage settings…</small></div>';
+ const cur=m.retention_months==null?'off':String(m.retention_months);
+ return '<div id="maintenanceControls18"><div class="setting-row"><div><b>Uploaded file retention</b><small>Applies to eligible website uploads after posting. Original Drive links are excluded.</small></div></div>'+
+ dropdown('retentionMonths18','Automatically remove uploads after',[['off','Never'],['12','1 year'],['24','2 years']],cur)+
+ '<div class="row spread" style="margin-top:12px">'+B('Save','save-retention18','primary')+'<small>'+E(m.enabled?'Daily maintenance enabled':'Automatic maintenance not enabled yet')+'</small></div>'+
+ ((m.review_jobs||m.pending_jobs)?'<small style="display:block;margin-top:8px">'+E(m.pending_jobs+' pending · '+m.review_jobs+' need review')+'</small>':'')+
+ '</div>';
+}
+const settingsBefore18=settingsPage;
+settingsPage=function(){
+ return settingsBefore18()+(teacher()?'<div class="settings-cards06" style="margin-top:16px">'+P('File storage',maintenancePanel18(),'settings-card06')+'</div>':'');
+};
+async function loadMaintenance18(force=false){
+ if(!teacher()||page!=='settings')return;
+ const id=profile.id;
+ if(!maintenanceLoad18||force){
+  const request=rpc('yls_maintenance_settings_16');
+  maintenanceLoad18=request;
+ }
+ const request=maintenanceLoad18;
+ try{
+  const m=await request;
+  if(profile?.id!==id||page!=='settings')return;
+  maintenance18=m;
+  const old=$('maintenanceControls18');if(old)old.outerHTML=maintenancePanel18();
+ }catch(e){
+  if(profile?.id===id&&page==='settings'&&$('maintenanceControls18'))$('maintenanceControls18').textContent='Storage settings are unavailable. Reopen Settings to retry.';
+ }finally{if(maintenanceLoad18===request)maintenanceLoad18=null;}
+}
+const actionBefore18=action;
+action=async function(a){
+ if(a==='save-retention18'&&teacher()){
+  const v=val('retentionMonths18');
+  if(!['off','12','24'].includes(v))return;
+  if(v!=='off'&&maintenance18?.enabled&&!confirm('Eligible website uploads older than '+(v==='12'?'one year':'two years')+' may be removed. Save this retention setting?'))return;
+  await rpc('set_file_retention_v74',{retention_months:v==='off'?null:Number(v)});
+  await loadMaintenance18(true);status('File retention preference saved.');return;
+ }
+ return actionBefore18(a);
+};
+function managedAnchorId18(a){
+ try{const u=new URL(a.href),id=u.searchParams.get('id');
+ return u.protocol==='https:'&&u.hostname==='drive.google.com'&&u.pathname==='/open'&&id&&/^[A-Za-z0-9_-]{10,200}$/.test(id)?id:null;
+ }catch{return null;}
+}
+function applyFileState18(a,state){
+ if(!a.isConnected||!['expired','unavailable'].includes(state))return;
+ const id=managedAnchorId18(a),label=a.textContent.replace(/s*↗s*$/,'').trim();
+ const note=document.createElement('span');
+ note.className='file-expired18';
+ note.textContent=(label?label+' · ':'')+(state==='expired'?'File expired':'File unavailable');
+ note.title=label; a.replaceWith(note);
+ if(id)document.querySelectorAll('img[data-private-file]').forEach(img=>{if(img.dataset.privateFile===id)img.remove()});
+}
+async function annotateFiles18(){
+ if(!profile)return;
+ const owner=profile.id,now=Date.now(),main=$('main');if(!main)return;
+ const ids=new Set();
+ for(const a of main.querySelectorAll('a[href]')){
+  const id=managedAnchorId18(a);if(!id)continue;
+  const cached=fileStatesCache18.get(id);
+  if(cached&&cached.until>now){applyFileState18(a,cached.state);continue}
+  if(!fileStatesPending18.has(id))ids.add(id);
+ }
+ const all=[...ids];
+ for(let n=0;n<all.length;n+=100){
+  const batch=all.slice(n,n+100);batch.forEach(id=>fileStatesPending18.add(id));
+  try{
+   const states=await drive08({action:'file_states',fileIds:batch});
+   if(profile?.id!==owner)return;
+   for(const id of batch)fileStatesCache18.set(id,{state:states[id]||null,until:Date.now()+60000});
+   for(const a of $('main').querySelectorAll('a[href]')){
+    const id=managedAnchorId18(a);if(id&&states[id])applyFileState18(a,states[id]);
+   }
+  }catch(_){/* A failed annotation does not remove an otherwise valid link. */}
+  finally{if(profile?.id===owner)batch.forEach(id=>fileStatesPending18.delete(id))}
+ }
+}
+const renderBefore18=render;
+render=function(){renderBefore18();if(teacher()&&page==='settings')void loadMaintenance18();void annotateFiles18()};
+const resetBefore18=reset;
+reset=function(){maintenance18=null;maintenanceLoad18=null;fileStatesCache18.clear();fileStatesPending18.clear();return resetBefore18()};
 
 init();
 </script></body></html>
